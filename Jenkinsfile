@@ -1,8 +1,13 @@
+
 pipeline {
     agent any
 
     options {
         timestamps()
+    }
+
+    environment {
+        IMAGE_NAME = 'devops-cicd-app'
     }
 
     stages {
@@ -41,13 +46,82 @@ pipeline {
                 '''
             }
         }
+
+        stage('Build Docker Image') {
+            steps {
+                sh '''
+                    docker build \
+                        -t ${IMAGE_NAME}:${BUILD_NUMBER} \
+                        -f docker/Dockerfile .
+                '''
+            }
+        }
+
+        stage('Run Container and Health Check') {
+            steps {
+                script {
+                    env.TEST_CONTAINER = "devops-cicd-test-${env.BUILD_NUMBER}"
+                }
+
+                sh '''
+                    set -e
+
+                    # Start the container without publishing a host port.
+                    docker run -d \
+                        --name "$TEST_CONTAINER" \
+                        "${IMAGE_NAME}:${BUILD_NUMBER}"
+
+                    echo "Waiting for container health check..."
+
+                    for i in $(seq 1 20); do
+                        STATUS=$(docker inspect \
+                            --format='{{.State.Health.Status}}' \
+                            "$TEST_CONTAINER")
+
+                        echo "Health status: $STATUS"
+
+                        if [ "$STATUS" = "healthy" ]; then
+                            echo "Container is healthy!"
+                            exit 0
+                        fi
+
+                        if [ "$STATUS" = "unhealthy" ]; then
+                            echo "Container is unhealthy!"
+                            docker logs "$TEST_CONTAINER"
+                            exit 1
+                        fi
+
+                        sleep 3
+                    done
+
+                    echo "Health check timed out!"
+                    docker logs "$TEST_CONTAINER"
+                    exit 1
+                '''
+            }
+        }
     }
 
     post {
         always {
-            junit 'test-results.xml'
+            script {
+                if (env.TEST_CONTAINER) {
+                    sh '''
+                        docker rm -f "$TEST_CONTAINER" || true
+                    '''
+                }
+            }
+
+            junit allowEmptyResults: true, testResults: 'test-results.xml'
+        }
+
+        success {
+            echo 'CI pipeline completed successfully!'
+        }
+
+        failure {
+            echo 'CI pipeline failed. Check the stage logs.'
         }
     }
 }
-
 
