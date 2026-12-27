@@ -78,17 +78,23 @@ stage('Quality Gate') {
             }
         }
 
-        stage('Trivy Vulnerability Scan') {
-            steps {
-                sh '''
-                    trivy image \
-                        --scanners vuln \
-                        --severity HIGH,CRITICAL \
-                        --exit-code 0 \
-                        "${IMAGE_NAME}:${BUILD_NUMBER}"
-                '''
-            }
-        }
+
+stage('Trivy Vulnerability Scan') {
+    steps {
+        sh '''
+            trivy image \
+                --scanners vuln \
+                --severity HIGH,CRITICAL \
+                --exit-code 0 \
+                --format json \
+                --output trivy-report.json \
+                "${IMAGE_NAME}:${BUILD_NUMBER}"
+        '''
+
+        archiveArtifacts artifacts: 'trivy-report.json',
+                         fingerprint: true
+    }
+}
 
         stage('Run Container and Health Check') {
             steps {
