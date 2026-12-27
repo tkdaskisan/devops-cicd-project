@@ -78,6 +78,18 @@ stage('Quality Gate') {
             }
         }
 
+        stage('Trivy Vulnerability Scan') {
+            steps {
+                sh '''
+                    trivy image \
+                        --scanners vuln \
+                        --severity HIGH,CRITICAL \
+                        --exit-code 0 \
+                        "${IMAGE_NAME}:${BUILD_NUMBER}"
+                '''
+            }
+        }
+
         stage('Run Container and Health Check') {
             steps {
                 script {

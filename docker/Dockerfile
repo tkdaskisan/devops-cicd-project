@@ -8,6 +8,10 @@ WORKDIR /app
 RUN groupadd --system app && \
 	useradd --system --gid app app
 
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    rm -rf /var/lib/apt/lists/*
+
 COPY application/requirements.txt .
 
 RUN pip install --no-cache-dir -r requirements.txt
